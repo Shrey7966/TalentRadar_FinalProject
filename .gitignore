@@ -37,3 +37,19 @@ data/*.csv
 
 # Large model cache (optional)
 .cache/
+
+# Ignore large data files
+data/
+*.csv
+*.xlsx
+*.json
+*.parquet
+*.zip
+
+# Python
+venv/
+__pycache__/
+*.pyc
+
+# Mac
+.DS_Store
