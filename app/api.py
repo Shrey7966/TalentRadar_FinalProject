@@ -5,21 +5,21 @@ import os
 import time
 from app.resume_parser import extract_resume_text
 from app.skills import extract_skills
-from app.vector_matcher import VectorMatcher
+from app.chroma_db import ChromaVectorDB
 from app.skill_graph import SkillGraph
 
 app = FastAPI()
 
-vector_matcher = None
+vector_db = None
 skill_graph = None
 initialized = False
 
 @app.on_event("startup")
 async def startup():
-    global vector_matcher, skill_graph, initialized
+    global vector_db, skill_graph, initialized
     
     print("\n" + "="*60)
-    print("STARTUP: Loading TalentRadar System")
+    print("STARTUP: Loading TalentRadar System with ChromaDB")
     print("="*60)
     
     try:
@@ -31,8 +31,8 @@ async def startup():
         print(f"   ✓ Loaded {len(embeddings)} embeddings")
         print(f"   ✓ Loaded {len(jobs_data)} jobs")
         
-        print("\n2. Building Vector Matcher...")
-        vector_matcher = VectorMatcher(embeddings, jobs_data)
+        print("\n2. Building ChromaDB Vector Database...")
+        vector_db = ChromaVectorDB(embeddings, jobs_data)
         
         print("\n3. Building Skill Graph...")
         skill_graph = SkillGraph()
@@ -40,7 +40,7 @@ async def startup():
         initialized = True
         print("\n" + "="*60)
         print("✓ TALENTIDAR SYSTEM READY")
-        print("✓ Vector DB + Skill Graph initialized")
+        print("✓ ChromaDB + Skill Graph initialized")
         print("="*60 + "\n")
         
     except FileNotFoundError:
@@ -60,7 +60,7 @@ def status():
     if not initialized:
         return {"status": "loading", "ready": False}
     
-    vector_stats = vector_matcher.get_stats()
+    vector_stats = vector_db.get_stats()
     graph_stats = skill_graph.get_stats()
     
     return {
@@ -88,11 +88,9 @@ async def match_resume(file: UploadFile = File(...)):
         timestamp = int(time.time() * 1000)
         file_location = f"temp_{timestamp}_{file.filename}"
         
-        # Save file
         with open(file_location, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
         
-        # Extract resume content
         print("   1. Extracting resume text...")
         resume_text = extract_resume_text(file_location)
         
@@ -100,18 +98,15 @@ async def match_resume(file: UploadFile = File(...)):
         resume_skills = extract_skills(resume_text)
         print(f"      Found {len(resume_skills)} skills: {resume_skills}")
         
-        # Vector search
-        print("   3. Searching vector database...")
-        matches = vector_matcher.search(resume_text, k=5)
+        print("   3. Searching ChromaDB...")
+        matches = vector_db.search(resume_text, k=5)
         print(f"      Found {len(matches)} job matches")
         
-        # Enhance with graph DB recommendations
-        print("   4. Generating skill recommendations using Graph DB...")
+        print("   4. Generating skill recommendations...")
         formatted_matches = []
         for match in matches:
             job_skills = match.get('skills', [])
             
-            # Get learning recommendations
             learning_rec = skill_graph.recommend_learning(resume_skills, job_skills)
             
             formatted_matches.append({
@@ -126,7 +121,6 @@ async def match_resume(file: UploadFile = File(...)):
                 'total_missing': learning_rec.get('total_missing', 0),
             })
         
-        # Cleanup temp file
         try:
             os.remove(file_location)
         except:
@@ -137,7 +131,7 @@ async def match_resume(file: UploadFile = File(...)):
         return {
             "resume_skills": resume_skills,
             "matches": formatted_matches,
-            "system": "FAISS Vector DB + NetworkX Skill Graph"
+            "system": "ChromaDB Vector Database + NetworkX Skill Graph"
         }
         
     except Exception as e:
